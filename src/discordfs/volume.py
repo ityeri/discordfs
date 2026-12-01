@@ -4,7 +4,9 @@
 import base64
 import math
 from dataclasses import dataclass, field
+from enum import Enum
 from functools import partial
+from typing import Callable, Awaitable
 
 import yaml
 from discord_self import Client
@@ -41,12 +43,12 @@ class VolumeManifest:
     block_message_ids: list[int]
 
 
-# async def default_callback(blocks_created: int, total_blocks: int): return
+async def default_callback(progress: VolumeCreatingProgress): return
 
 
 async def create_volume(
-        client: Client, meta: VolumeMeta
-        # progress_callback: Callable[[int, int], Awaitable[None]] = default_callback
+        client: Client, meta: VolumeMeta,
+        progress_callback: Callable[[VolumeCreatingProgress], Awaitable] = default_callback
 ) -> VolumeManifest | None:
     if meta.total_size % meta.block_size != 0:
         return None
@@ -57,13 +59,35 @@ async def create_volume(
     header_message = await channel.send(f'Now creating `{meta.name}` volume...')
     root_manifest_message = await channel.send(f'This message will be the root manifest of `{meta.name}` volume')
 
+    await progress_callback(VolumeCreatingProgress(
+        prev_phase=None,
+        phase=VolumeCreatingPhase.BLOCK,
+        progress=0,
+        goal=total_blocks
+    ))
+
     block_message_ids = list()
     for i in range(total_blocks):
         message = await channel.send(content=build_empty_block(i, meta.block_size))
         block_message_ids.append(message.id)
 
+        await progress_callback(VolumeCreatingProgress(
+            prev_phase=VolumeCreatingPhase.BLOCK,
+            phase=VolumeCreatingPhase.BLOCK,
+            progress=i + 1,
+            goal=total_blocks
+        ))
+
+    manifest_chunk_nums = math.ceil(total_blocks / meta.manifest_chunk_size)
+    await progress_callback(VolumeCreatingProgress(
+        prev_phase=VolumeCreatingPhase.BLOCK,
+        phase=VolumeCreatingPhase.MANIFEST_CHUNK,
+        progress=0,
+        goal=manifest_chunk_nums
+    ))
+
     manifest_chunk_message_ids = list()
-    for i in range(math.ceil(total_blocks / meta.manifest_chunk_size)):
+    for i in range(manifest_chunk_nums):
         message_chunk = block_message_ids[
             i * meta.manifest_chunk_size:
             i * meta.manifest_chunk_size + meta.manifest_chunk_size
@@ -73,6 +97,13 @@ async def create_volume(
         manifest_chunk_message_ids.append(
             (await channel.send(message_text)).id
         )
+
+        await progress_callback(VolumeCreatingProgress(
+            prev_phase=VolumeCreatingPhase.MANIFEST_CHUNK,
+            phase=VolumeCreatingPhase.MANIFEST_CHUNK,
+            progress=i + 1,
+            goal=manifest_chunk_nums
+        ))
 
     await root_manifest_message.edit(
         content=''.join([unicode_converter.encode(to_bytes(mid, 8)) for mid in manifest_chunk_message_ids])
@@ -90,6 +121,19 @@ async def create_volume(
         manifest_chunk_message_ids=manifest_chunk_message_ids,
         block_message_ids=block_message_ids
     )
+
+
+class VolumeCreatingPhase(Enum):
+    BLOCK = 0
+    MANIFEST_CHUNK = 1
+
+
+@dataclass
+class VolumeCreatingProgress:
+    prev_phase: VolumeCreatingPhase | None
+    phase: VolumeCreatingPhase
+    progress: int
+    goal: int
 
 
 async def fetch_manifest(client: Client, header: VolumeHeader) -> VolumeManifest:
