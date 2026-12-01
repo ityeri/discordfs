@@ -10,6 +10,8 @@ requires-python = ">=3.14"
 dependencies = [
     "discord-self>=2.1.0.post1",
     "dotenv>=0.9.9",
+    "mashumaro>=3.23",
+    "pyyaml>=6.0.4",
     "reger>=0.1.3",
 ]
 

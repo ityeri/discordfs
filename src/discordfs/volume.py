@@ -1,16 +1,21 @@
 """
 1 char = FF FF, 2 byte, 16 bit
 """
-
 import base64
 import math
 from dataclasses import dataclass
+from functools import partial
+from typing import Callable, Awaitable
 
+import yaml
 from discord_self import Client
+from mashumaro.mixins.yaml import DataClassYAMLMixin
+
+_yaml_encoder = partial(yaml.safe_dump, sort_keys=False, allow_unicode=True)
 
 
 @dataclass
-class VolumeMeta:
+class VolumeMeta(DataClassYAMLMixin):
     name: str
     total_size: int
     block_size: int
@@ -19,57 +24,40 @@ class VolumeMeta:
 
 
 @dataclass
-class VolumeHeader:
+class VolumeHeader(DataClassYAMLMixin):
     meta: VolumeMeta
     header_message_id: int
     message_ids: list[int]
 
-    def to_text(self) -> str:
-        return (
-                self.meta.name + '\n'
-                + str(self.meta.total_size) + '\n'
-                + str(self.meta.block_size) + '\n'
-                + str(self.meta.channel_id) + '\n'
-                + str(self.meta.block_end) + '\n'
-                + str(self.header_message_id) + '\n'
-                + '\n'.join([f'{i}: {id}' for i, id in enumerate(self.message_ids)])
-        )
 
-    @staticmethod
-    def from_text(text: str) -> VolumeHeader:
-        lines = text.split('\n')
-
-        return VolumeHeader(
-            meta=VolumeMeta(
-                name=lines[0],
-                total_size=int(lines[1]),
-                block_size=int(lines[2]),
-                channel_id=int(lines[3]),
-                block_end=lines[4]
-            ),
-            header_message_id=int(lines[5]),
-            message_ids=[int(line.split(':')[-1]) for line in lines[6:]]
-        )
+async def default_callback(blocks_created: int, total_blocks: int): return
 
 
-async def init_volume(client: Client, meta: VolumeMeta) -> VolumeHeader | None:
+async def create_volume(
+        client: Client, meta: VolumeMeta, *,
+        progress_callback: Callable[[int, int], Awaitable[None]] = default_callback
+) -> VolumeHeader | None:
     if meta.total_size % meta.block_size != 0:
         return None
 
     channel = client.get_channel(meta.channel_id)
     header_message = await channel.send('Now creating volume...')
+    total_blocks = meta.total_size // meta.block_size
     message_ids = list()
 
-    for i in range(meta.total_size // meta.block_size):
+    for i in range(total_blocks):
+        await progress_callback(i, total_blocks)
         message = await channel.send(content=build_empty_block(i, meta.block_size))
         message_ids.append(message.id)
+
+    await progress_callback(total_blocks, total_blocks)
 
     volume_header = VolumeHeader(
         meta=meta,
         header_message_id=header_message.id,
         message_ids=message_ids
     )
-    await header_message.edit(content=volume_header.to_text())
+    await header_message.edit(content=volume_header.to_yaml(encoder=_yaml_encoder))
 
     return volume_header
 
