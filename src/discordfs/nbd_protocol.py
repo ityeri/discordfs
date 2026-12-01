@@ -7,18 +7,9 @@ from enum import Enum
 from typing import Self, override
 
 from discordfs.block_device import BlockDevice
+from discordfs.utils import to_bytes
 
 _logger = logging.getLogger(__name__)
-
-
-def to_bytes(n: int, length_bytes: int) -> bytes:
-    array = list()
-    for i in range(length_bytes):
-        array.insert(0, n & 0xFF)
-        n = n >> 8
-
-    return bytes(array)
-
 
 NBDMAGIC = b'NBDMAGIC'  # b'NBDMAGIC'
 IHAVEOPT = b'IHAVEOPT'  # b'IHAVEOPT'

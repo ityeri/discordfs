@@ -19,11 +19,11 @@ async def on_ready():
         total_size=1024 * 8,
         block_size=2048,
         channel_id=int(os.getenv('CHANNEL_ID')),
-        block_end='EOB'
+        block_suffix='EOB'
     )
 
     _logger.info('Now creating volume...')
-    await create_volume(client, volume_meta, progress_callback=on_progress)
+    await create_volume(client, volume_meta)
     _logger.info('Volume creating done')
 
 
