@@ -26,7 +26,7 @@ class VolumeMeta(DataClassYAMLMixin):
     channel_id: int
     block_suffix: str
     # Number of block ids per manifest chunk. not a bytes
-    manifest_chunk_size: int = field(default=500)
+    manifest_chunk_size: int = field(default=499)
 
 
 @dataclass
@@ -92,7 +92,7 @@ async def create_volume(
             i * meta.manifest_chunk_size:
             i * meta.manifest_chunk_size + meta.manifest_chunk_size
         ]
-        message_text = ''.join([unicode_converter.encode(to_bytes(mid, 8)) for mid in message_chunk])
+        message_text = f'`{''.join([unicode_converter.encode(to_bytes(mid, 8)) for mid in message_chunk])}`'
 
         manifest_chunk_message_ids.append(
             (await channel.send(message_text)).id
@@ -106,7 +106,7 @@ async def create_volume(
         ))
 
     await root_manifest_message.edit(
-        content=''.join([unicode_converter.encode(to_bytes(mid, 8)) for mid in manifest_chunk_message_ids])
+        content=f'`{''.join([unicode_converter.encode(to_bytes(mid, 8)) for mid in manifest_chunk_message_ids])}`'
     )
 
     volume_header = VolumeHeader(
@@ -138,7 +138,7 @@ class VolumeCreatingProgress:
 
 async def fetch_manifest(client: Client, header: VolumeHeader) -> VolumeManifest:
     channel = client.get_channel(header.meta.channel_id)
-    root_manifest_text = (await channel.fetch_message(header.root_manifest_message_id)).content
+    root_manifest_text = (await channel.fetch_message(header.root_manifest_message_id)).content[1:-1]
     manifest_chunk_message_ids = [
         int.from_bytes(unicode_converter.decode(root_manifest_text[i:i + 4]), signed=False)
         for i in range(0, len(root_manifest_text), 4)
@@ -147,9 +147,10 @@ async def fetch_manifest(client: Client, header: VolumeHeader) -> VolumeManifest
     block_message_ids = list()
     for mid in manifest_chunk_message_ids:
         message = await channel.fetch_message(mid)
+        body_text = message.content[1:-1]
         block_message_ids.extend([
-            int.from_bytes(unicode_converter.decode(message.content[i:i + 4]), signed=False)
-            for i in range(0, len(message.content), 4)
+            int.from_bytes(unicode_converter.decode(body_text[i:i + 4]), signed=False)
+            for i in range(0, len(body_text), 4)
         ])
 
     return VolumeManifest(

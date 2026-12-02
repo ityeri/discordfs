@@ -7,27 +7,31 @@ from dotenv import load_dotenv
 
 from discordfs.volume import create_volume, VolumeMeta, VolumeCreatingProgress, VolumeCreatingPhase
 
+KIB = 1024
+MIB = KIB * 1024
+
 _logger = logging.getLogger(__name__)
 client = Client()
-
-
-# TODO only test + commit
+is_creating = False
 
 
 @client.event
 async def on_ready():
+    global is_creating
+
     volume_meta = VolumeMeta(
         name='Large volume',
-        total_size=1024 * 1024 * 8,
-        # total_size=1024 * 8,
-        block_size=2048,
+        total_size=MIB,
+        block_size=KIB * 2,
         channel_id=int(os.getenv('CHANNEL_ID')),
         block_suffix='EOB'
     )
 
-    _logger.info('Now creating volume...')
-    await create_volume(client, volume_meta, on_progress)
-    _logger.info('Volume creating done')
+    if not is_creating:
+        is_creating = True
+        _logger.info('Now creating volume...')
+        await create_volume(client, volume_meta, on_progress)
+        _logger.info('Volume creating done')
 
 
 async def on_progress(progress: VolumeCreatingProgress):

@@ -47,16 +47,19 @@ class NbdClientConnection:
         await self.handshake()
 
         while True:
-            magic_number = await self.reader.read(4)
+            magic_number = await self.reader.readexactly(4)
             if magic_number != REQUEST_MATIC:
                 self.close()
                 return
+            _logger.info('Request magic received')
 
-            command_flags = await self.reader.read(2)
-            request_type = RequestType(int.from_bytes(await self.reader.read(2), signed=False))
-            cookie = await self.reader.read(8)
-            offset = int.from_bytes(await self.reader.read(8), signed=False)
-            length = int.from_bytes(await self.reader.read(4), signed=False)
+            command_flags = await self.reader.readexactly(2)
+            request_type = RequestType(int.from_bytes(await self.reader.readexactly(2), signed=False))
+            cookie = await self.reader.readexactly(8)
+            offset = int.from_bytes(await self.reader.readexactly(8), signed=False)
+            length = int.from_bytes(await self.reader.readexactly(4), signed=False)
+
+            _logger.info(f'Command flag: {format(command_flags[0], '08b')} {format(command_flags[1], '08b')}')
 
             self.writer.write(REPLY_MAGIC)
 
@@ -69,7 +72,7 @@ class NbdClientConnection:
 
             elif request_type == RequestType.WRITE:
                 _logger.info(f'Write requested for offset: {offset}, length: {length}')
-                data = await self.reader.read(length)
+                data = await self.reader.readexactly(length)
                 await self.device.write(data, offset)
                 self.writer.write(to_bytes(0, 4))  # No error
                 self.writer.write(cookie)
@@ -89,6 +92,7 @@ class NbdClientConnection:
                 _logger.error(f'Fuck: {request_type}')
 
             await self.writer.drain()
+            _logger.info('End of request processing')
 
     async def handshake(self):
         self.writer.write(NBDMAGIC)
@@ -98,21 +102,21 @@ class NbdClientConnection:
         self.writer.write(to_bytes(0b00000000_00000011, 2))  # TODO this is temporary flag..?
         await self.writer.drain()
 
-        client_flags = await self.reader.read(4)
+        client_flags = await self.reader.readexactly(4)
         zeros_end_of_negotiation = not bool(client_flags[-1] >> 1 & 1)
 
-        magic_number = await self.reader.read(8)
+        magic_number = await self.reader.readexactly(8)
         if magic_number != IHAVEOPT:  # TODO it could be proceeds to another way
             self.close()
             return
 
-        option_type = OptionType((await self.reader.read(4))[-1])
-        payload_length = int.from_bytes(await self.reader.read(4), signed=False)
-        raw_payload = await self.reader.read(payload_length)
+        option_type = OptionType((await self.reader.readexactly(4))[-1])
+        payload_length = int.from_bytes(await self.reader.readexactly(4), signed=False)
+        raw_payload = await self.reader.readexactly(payload_length)
 
         if option_type == OptionType.GO:
             data = GoOption.from_bytes(raw_payload)
-            if data.export_name != None:  # TODO For now, Im only support default export
+            if data.export_name is not None:  # TODO For now, Im only support default export
                 self.close()
                 return
 

@@ -12,7 +12,7 @@ class DiscordMessageBlockDevice(BlockDevice):
     def __init__(self, client: Client, volume_header: VolumeManifest):
         self.client: Client = client
         self.manifest: VolumeManifest = volume_header
-        self.channel: TextChannel = self.client.get_channel(self.header.meta.channel_id)
+        self.channel: TextChannel = client.get_channel(volume_header.header.meta.channel_id)
 
     @property
     def _volume_meta(self) -> VolumeMeta:
@@ -52,6 +52,8 @@ class DiscordMessageBlockDevice(BlockDevice):
         output = bytes()
 
         for block_index in range(start_block, end_block + 1):
+            if 9223372036854775808 <= self.message_ids[block_index]:
+                breakpoint()
             message = await self.channel.fetch_message(self.message_ids[block_index])
             body_text = message.content[8:-len(self._block_suffix)]
 
