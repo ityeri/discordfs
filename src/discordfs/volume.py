@@ -68,7 +68,7 @@ async def create_volume(
 
     block_message_ids = list()
     for i in range(total_blocks):
-        message = await channel.send(content=build_empty_block(i, meta.block_size))
+        message = await channel.send(content=build_empty_block(i, meta.block_size, meta.block_suffix))
         block_message_ids.append(message.id)
 
         await progress_callback(VolumeCreatingProgress(
@@ -159,9 +159,9 @@ async def fetch_manifest(client: Client, header: VolumeHeader) -> VolumeManifest
     )
 
 
-def build_empty_block(block_sequence: int, size_bytes: int) -> str | None:
+def build_empty_block(block_sequence: int, size_bytes: int, suffix: str) -> str | None:
     if 0xFFFF_FFFF < block_sequence: return None
 
     return base64.standard_b64encode(
         bytes([block_sequence >> 24, block_sequence >> 16 & 0xFF, block_sequence >> 8 & 0xFF, block_sequence & 0xFF])
-    ).decode(encoding='utf-8') + chr(0) * math.ceil(size_bytes / 2)
+    ).decode(encoding='utf-8') + chr(0) * math.ceil(size_bytes / 2) + suffix
